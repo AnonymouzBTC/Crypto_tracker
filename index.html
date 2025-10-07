@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Crypto Dashboard</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<style>
+body { font-family: Arial, sans-serif; text-align: center; padding: 20px; transition: background 0.3s, color 0.3s; }
+.dark { background: #1e1e1e; color: white; }
+.light { background: #f4f4f4; color: #333; }
+input, button { padding: 10px; font-size: 16px; margin: 5px; }
+button { cursor: pointer; background: #4CAF50; color: white; border: none; }
+#results { margin-top: 20px; }
+.crypto-card { background: #2c2c2c; padding: 15px; margin: 10px auto; border-radius: 10px; width: 300px; }
+.light .crypto-card { background: #fff; color: #333; }
+canvas { margin-top: 20px; border-radius: 10px; background: white; }
+#themeToggle { float: right; margin-right: 20px; margin-top: 10px; }
+</style>
+</head>
+<body class="dark">
+
+<h1>Crypto Dashboard 🌐</h1>
+<button id="themeToggle">Switch Theme</button><br>
+<input type="text" id="symbols" placeholder="Enter crypto symbol (e.g., BTC)">
+<button onclick="getPrices()">Check Price</button>
+
+<div id="results"></div>
+<canvas id="priceChart" width="400" height="200"></canvas>
+
+<script>
+let chart;
+let theme = 'dark';
+
+// Toggle theme
+document.getElementById('themeToggle').addEventListener('click', () => {
+    if(theme === 'dark') {
+        document.body.className = 'light';
+        theme = 'light';
+    } else {
+        document.body.className = 'dark';
+        theme = 'dark';
+    }
+});
+
+async function getPrices() {
+    const symbol = document.getElementById('symbols').value.trim().toLowerCase();
+    if(!symbol) { alert("Enter a symbol!"); return; }
+
+    // Get current price
+    const priceUrl = `https://api.coingecko.com/api/v3/coins/markets?vs_currency=usd&ids=${symbol}`;
+    try {
+        const response = await fetch(priceUrl);
+        const data = await response.json();
+        const resultsDiv = document.getElementById('results');
+        resultsDiv.innerHTML = '';
+        if(data.length === 0) {
+            resultsDiv.innerText = `❌ Symbol '${symbol.toUpperCase()}' not found.`;
+            return;
+        }
+        const coin = data[0];
+        resultsDiv.innerHTML += `
+            <div class="crypto-card">
+                <h2>${coin.name} (${coin.symbol.toUpperCase()})</h2>
+                <p>Price: $${coin.current_price}</p>
+                <p>24h Change: ${coin.price_change_percentage_24h.toFixed(2)}%</p>
+                <p>Market Cap: $${coin.market_cap.toLocaleString()}</p>
+            </div>
+        `;
+
+        // Get historical price (7 days)
+        const historyUrl = `https://api.coingecko.com/api/v3/coins/${symbol}/market_chart?vs_currency=usd&days=7`;
+        const historyResp = await fetch(historyUrl);
+        const historyData = await historyResp.json();
+        const labels = historyData.prices.map(p => new Date(p[0]).toLocaleDateString());
+        const prices = historyData.prices.map(p => p[1]);
+
+        // Update chart
+        if(chart) chart.destroy();
+        const ctx = document.getElementById('priceChart').getContext('2d');
+        chart = new Chart(ctx, {
+            type: 'line',
+            data: {
+                labels: labels,
+                datasets: [{
+                    label: `${coin.name} Price (USD)`,
+                    data: prices,
+                    borderColor: 'rgba(75, 192, 192, 1)',
+                    backgroundColor: 'rgba(75, 192, 192, 0.2)',
+                    tension: 0.3,
+                    fill: true
+                }]
+            },
+            options: { responsive: true, scales: { y: { beginAtZero: false } } }
+        });
+
+    } catch (e) {
+        document.getElementById('results').innerText = `❌ Error: ${e}`;
+    }
+}
+
+// Auto-refresh every 30 seconds
+setInterval(() => {
+    const symbolInput = document.getElementById('symbols').value;
+    if(symbolInput) getPrices();
+}, 30000);
+</script>
+
+</body>
+</html>
